@@ -70,7 +70,7 @@ function groupPanel(row) {
 
   const body = document.createElement("div");
   body.className = "group-body";
-  // 名称の下にリセットボタンを縦に並べる
+  // 名称の下にリセットボタンを縦に並べる(トグル式のときは CSS で隠す)
   const side = document.createElement("div");
   side.className = "group-side";
   side.append(label, reset);
@@ -100,7 +100,7 @@ function buildTokens() {
         `<span class="img"><svg aria-hidden="true"><use href="#${row.symbol}"/></svg>` +
         `<span class="num">${n}</span>` +
         (row.vol ? `<svg class="lock" aria-hidden="true"><use href="#ic-lock"/></svg>` : "") + "</span>";
-      b.addEventListener("click", () => setCount(row.key, n));
+      b.addEventListener("click", () => tapToken(row.key, n));
       grid.append(b);
       buttons.push(b);
     }
@@ -129,6 +129,15 @@ function render() {
 }
 
 /* ---------- 操作 ---------- */
+// ボタン挙動(設定で切り替え)
+// シンプル: 番号をタップするとその数になる
+// トグル式: 消灯中の番号をタップするとその番号以下を全て点灯、点灯中の番号をタップするとその番号以上を全て消灯
+//          (例: 2 個のとき 2 をタップすると 1 個になる)
+function tapToken(key, n) {
+  if (settings.tap === "toggle") setCount(key, n <= state[key] ? n - 1 : n);
+  else setCount(key, n);
+}
+
 function setCount(key, n) {
   if (key === "vol" && state.noiseStopper && n > state.vol) {
     navigator.vibrate?.(30);
@@ -163,7 +172,7 @@ let undoTimer = null;
 // 確認なしでワンタップ即リセット。上部に「元に戻す」と残り秒数を一定時間表示する
 $("resetAll").addEventListener("click", () => {
   // 連続タップ時は、リセット済みの状態を上書きしないよう最初のスナップショットを保持
-  if (!undoSnapshot) undoSnapshot = { ...state };
+  if (!undoSnapshot) { undoSnapshot = { ...state }; window.TimerHooks?.reset(); }
   state = initialState();
   save();
   render();
@@ -194,6 +203,7 @@ function tickUndo() {
 function endUndoWindow() {
   clearInterval(undoTimer);
   undoSnapshot = null;
+  window.TimerHooks?.undoEnd();
   undoNum.textContent = "";
   undoCount.classList.remove("run");
   undoCount.hidden = true;
@@ -205,6 +215,7 @@ undoBtn.addEventListener("click", () => {
     state = undoSnapshot;
     save();
     render();
+    window.TimerHooks?.undo();
   }
   endUndoWindow();
 });
@@ -272,22 +283,85 @@ function roll(count) {
   }, ROLL_TICK_MS);
 }
 
-/* ---------- 配色切替(ダーク / ブライト) ---------- */
+/* ---------- 設定(デザイン / トークンボタン挙動 / メモ機能 / タイマー機能 / ラップ機能) ----------
+   配色は以前から使っている tcg-token-theme に、それ以外は tcg-token-settings-v1 に保存する。
+   index.html の先頭のスクリプトが、初回描画前に同じ値を <html> の data-theme / data-tap / data-timer / data-lap / data-memo に入れている
+   ボタン挙動の値: classic = シンプル、toggle = トグル式 */
 const THEME_KEY = "tcg-token-theme";
+const SETTINGS_KEY = "tcg-token-settings-v1";
 const THEME_COLORS = { dark: "#080b14", bright: "#e4ddd0" };
-const themeBtns = document.querySelectorAll(".theme-switch button");
+const rootEl = document.documentElement;
+const settings = {
+  theme: rootEl.dataset.theme === "bright" ? "bright" : "dark",
+  tap: rootEl.dataset.tap === "toggle" ? "toggle" : "classic",
+  timer: rootEl.dataset.timer === "on" ? "on" : "off",
+  lap: rootEl.dataset.lap === "off" ? "off" : "on",
+  memo: rootEl.dataset.memo === "on" ? "on" : "off",
+};
 
-function applyTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  // 選択中の配色を強調表示する
-  themeBtns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.theme === theme)));
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLORS[theme]);
+function applySettings() {
+  rootEl.dataset.theme = settings.theme;
+  rootEl.dataset.tap = settings.tap;
+  rootEl.dataset.timer = settings.timer;
+  rootEl.dataset.lap = settings.lap;
+  rootEl.dataset.memo = settings.memo;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLORS[settings.theme]);
+  // 選択中の項目を強調する
+  document.querySelectorAll(".st-seg button").forEach((b) => b.setAttribute("aria-pressed", String(settings[b.dataset.set] === b.dataset.v)));
+  // タイマーの有無・リセットボタンの有無で枠の高さが変わるため、タイマー側で表示を更新し 1 画面に収め直す
+  window.TimerHooks?.layout();
 }
-themeBtns.forEach((b) => b.addEventListener("click", () => {
-  applyTheme(b.dataset.theme);
-  try { localStorage.setItem(THEME_KEY, b.dataset.theme); } catch { /* 保存不可でも動作継続 */ }
+
+function saveSettings() {
+  try {
+    localStorage.setItem(THEME_KEY, settings.theme);
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ tap: settings.tap, timer: settings.timer === "on", lap: settings.lap === "on", memo: settings.memo === "on" }));
+  } catch { /* 保存不可でも動作継続 */ }
+}
+
+document.querySelectorAll(".st-seg button").forEach((b) => b.addEventListener("click", () => {
+  settings[b.dataset.set] = b.dataset.v;
+  saveSettings();
+  applySettings();
 }));
-applyTheme(document.documentElement.dataset.theme === "bright" ? "bright" : "dark");
+/* 設定の説明: 「?」を押している間だけポップアップを出す。
+   指は「?」の上にあり手は下から伸びるので、ポップアップは「?」の上に出す。
+   上に入りきらないときだけ、指先と手に隠れないよう横にずらした上で下に出す */
+let tipBtn = null;
+function showTip(btn) {
+  hideTip();
+  const tip = $(btn.dataset.tip);
+  tipBtn = btn; btn.classList.add("on");
+  tip.hidden = false;
+  const vw = document.documentElement.clientWidth, vh = window.innerHeight, M = 8, GAP = 12;
+  const w = Math.min(vw - M * 2, 360);
+  tip.style.width = w + "px";
+  const r = btn.getBoundingClientRect(), cx = r.left + r.width / 2;
+  const h = tip.offsetHeight;
+  let left = Math.min(Math.max(M, cx - 28), vw - M - w); // 矢印が「?」を指すよう、左端を「?」の少し左に置く
+  let top = r.top - GAP - h, below = false;
+  if (top < M) { top = r.bottom + GAP; below = true; }
+  if (below && top + h > vh - M) top = Math.max(M, vh - M - h);
+  tip.style.left = left + "px"; tip.style.top = top + "px";
+  tip.style.setProperty("--ax", Math.min(Math.max(14, cx - left), w - 14) + "px");
+  tip.classList.toggle("below", below);
+}
+function hideTip() {
+  if (!tipBtn) return;
+  $(tipBtn.dataset.tip).hidden = true; tipBtn.classList.remove("on"); tipBtn = null;
+}
+document.querySelectorAll(".st-q").forEach((b) => {
+  b.addEventListener("pointerdown", (e) => { e.preventDefault(); showTip(b); });
+  b.addEventListener("contextmenu", (e) => e.preventDefault()); // 長押しのメニューを出さない
+  b.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); showTip(b); } });
+  b.addEventListener("keyup", hideTip);
+  b.addEventListener("blur", hideTip);
+});
+["pointerup", "pointercancel"].forEach((t) => window.addEventListener(t, hideTip));
+$("settings").addEventListener("scroll", hideTip, true);
+$("openSettings").addEventListener("click", () => { $("settings").hidden = false; });
+$("closeSettings").addEventListener("click", () => { hideTip(); $("settings").hidden = true; });
+applySettings();
 
 /* ---------- Wake Lock(画面スリープ防止) ---------- */
 let wakeLock = null;

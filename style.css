@@ -5,10 +5,10 @@
   font-display: swap;
 }
 
-/* 日本語・ギリシャ文字用。使用文字だけに絞った軽量版(文言を増やしたら作り直す) */
+/* 日本語・ギリシャ文字用。使用文字だけに絞った軽量版(タイマー・設定の文言を含めて作り直したもの。文言を増やしたら作り直す) */
 @font-face {
   font-family: "M PLUS 1p Subset";
-  src: url("fonts/mplus1p-700-subset.woff2") format("woff2");
+  src: url("fonts/mplus1p-700-subset-all.woff2") format("woff2");
   font-weight: 700;
   font-display: swap;
 }
@@ -131,6 +131,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   transition: background .12s, color .12s;
 }
 .row-reset:active { background: var(--chip); color: var(--text); }
+/* トグル式では行ごとのリセットボタンを置かない(点灯中の 1 をタップすれば全て消灯できるため) */
+:root[data-tap="toggle"] .row-reset { display: none; }
 
 .token {
   --tc: var(--c-alpha);
@@ -197,13 +199,22 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .panel.vol.noise-on .token.off .num { visibility: hidden; }
 .panel.vol.noise-on .token.off .img { border-style: dashed; border-color: color-mix(in srgb, var(--ember) 45%, transparent); }
 
-/* ---- ヘッダー(配色切替 | タイトル) ---- */
+/* ---- ヘッダー(タイトル | [記録] 設定) ---- */
 .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
-.theme-switch { flex: none; display: flex; height: 28px; border: 1px solid var(--gold-dim); border-radius: 8px; overflow: hidden; background: var(--ghost); }
-.theme-switch button { border: 0; background: none; padding: 0 10px; font-size: 10px; line-height: 1; color: var(--text-sub); white-space: nowrap; transition: background .15s, color .15s; }
-.theme-switch button + button { border-left: 1px solid var(--gold-dim); }
-.theme-switch button[aria-pressed="true"] { background: color-mix(in srgb, var(--gold) 22%, transparent); color: var(--gold); }
+.head-right { flex: none; display: flex; align-items: center; gap: 6px; margin-left: auto; }
+/* 設定ボタン: 以前の配色切替と同じ高さ・縁取り */
+.set-btn {
+  flex: none; height: 28px; padding: 0 10px 0 8px; border-radius: 8px; border: 1px solid var(--gold-dim); background: var(--ghost);
+  color: var(--gold); display: inline-flex; align-items: center; gap: 5px; font-size: 10px; line-height: 1; white-space: nowrap;
+  transition: background .15s;
+}
+.set-btn .set-ico { width: 15px; height: 15px; flex: none; }
+.set-btn:active { background: color-mix(in srgb, var(--gold) 16%, transparent); }
 .title { margin: 0; font-size: 10px; font-weight: 700; color: var(--text-sub); letter-spacing: .04em; text-align: left; white-space: nowrap; }
+/* タイトルはタイマー機能のオン/オフにかかわらず 2 行(KAMITSUBAKI TCG / 非公式トークン管理アプリ) */
+.title { display: flex; flex-direction: column; gap: 3px; line-height: 1; }
+.title .l1 { font-family: "Orbitron", var(--font); font-size: 11px; letter-spacing: .08em; color: var(--gold); }
+.title .l2 { font-size: 10px; padding-left: 2em; }
 
 /* ---- 最上段(カウントダウン | 全てリセット | 元に戻す) ---- */
 .topbar { --bar-h: clamp(48px, 7.5dvh, 64px); display: grid; grid-template-columns: 1fr 2fr 1fr; align-items: center; gap: 8px; }
@@ -285,3 +296,57 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .die.pop { animation: none; }
 }
+
+/* =====================================================================
+   タイマー「なし」/「あり」で変わる部分
+   - なし: 従来の版(タイマー無し)と同じく dvh で大きさを決める(上の値)
+   - あり: 従来のタイマー版と同じく、timer.js が実測した --vh / --vh-full で決め、旧版の大きさ以下に抑える
+   ===================================================================== */
+:root:not([data-timer="on"]) .tm-only { display: none !important; }
+/* メモ機能: メモ欄はオンのときだけ。記録ボタン・記録の画面(.rec-only)はタイマー機能かメモ機能のどちらかがオンのとき表示する */
+:root:not([data-memo="on"]) .memo-only { display: none !important; }
+:root:not([data-timer="on"]):not([data-memo="on"]) .rec-only { display: none !important; }
+:root:not([data-timer="on"]) .detail-btn { height: 28px; } /* タイマー機能オフでは設定ボタンと同じ高さ(見出しの高さを変えない) */
+
+:root[data-timer="on"], :root[data-timer="on"] body { height: 100%; }
+/* ホーム画面から起動したとき、iOS では 100dvh が実際の画面より短くなり下に隙間ができることがあるため、画面全体に固定する */
+:root[data-timer="on"] body { position: fixed; inset: 0; height: auto; }
+:root[data-timer="on"] #app { --tk: min(calc((100vw - 130px) / 5), calc(11.5 * var(--vh-full))); }
+:root[data-timer="on"] .topbar { --bar-h: clamp(44px, calc(7.5 * var(--vh)), 58px); }
+:root[data-timer="on"] .limited { min-height: clamp(40px, calc(8 * var(--vh)), 62px); }
+:root[data-timer="on"] .dice-top { min-height: clamp(44px, calc(7 * var(--vh)), 54px); }
+:root[data-timer="on"] .dice-btns .btn { min-height: clamp(42px, calc(7.5 * var(--vh)), 58px); }
+
+/* =====================================================================
+   設定画面(全画面。外枠は timer.css の .full / .full-in / .full-head / .close-btn を使う)
+   ===================================================================== */
+.st .full-in { gap: 10px; overflow-y: auto; overscroll-behavior: contain; } /* 項目が画面に収まらない端末ではスクロールできるようにする */
+.st .full-in > * { flex-shrink: 0; }
+.st-item { background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .25), inset 0 1px 0 var(--panel-hi); }
+.st-k { font-size: 13px; color: var(--gold); letter-spacing: .04em; }
+.st-seg { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 10px; background: var(--well); border: 1px solid var(--panel-line); }
+.st-seg button { border: 0; background: none; text-align: center; font-size: 13px; min-height: 38px; padding: 0; border-radius: 7px; color: var(--text-sub); transition: background .15s, color .15s; }
+.st-seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--gold) 22%, var(--panel)); color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold-dim); }
+/* 見出し + 「?」ボタン。「?」は見た目 22px、触れる範囲は 40px 角 */
+.st-h { display: flex; align-items: center; gap: 6px; }
+.st-q { position: relative; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid var(--gold-dim); background: transparent; color: var(--gold);
+  font: 700 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif; display: inline-flex; align-items: center; justify-content: center;
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }
+.st-q > span { margin-top: -2px; }
+.st-q::after { content: ""; position: absolute; inset: -9px; }
+.st-q.on { background: color-mix(in srgb, var(--gold) 22%, transparent); }
+/* 説明のポップアップ(位置は app.js が決める。--ax は矢印の横位置) */
+.st-tip { position: fixed; z-index: 20; left: 12px; top: 0; padding: 8px 11px; border-radius: 10px; background: var(--panel); border: 1px solid var(--gold-dim);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .35); color: var(--text); font-size: 11px; line-height: 1.55; pointer-events: none;
+  -webkit-user-select: none; user-select: none; }
+.st-tip[hidden] { display: none; }
+.st-tip p { margin: 0; }
+.st-tip p + p { margin-top: 6px; }
+.st-tip b { font-weight: 700; color: var(--gold); margin-right: .6em; }
+.st-tip::after { content: ""; position: absolute; left: calc(var(--ax, 24px) - 6px); bottom: -7px; width: 12px; height: 12px; background: var(--panel);
+  border-right: 1px solid var(--gold-dim); border-bottom: 1px solid var(--gold-dim); transform: rotate(45deg); }
+.st-tip.below::after { bottom: auto; top: -7px; transform: rotate(-135deg); }
+/* 詳細設定(タイマー機能オンのときのラップ機能): 区切り線の下に一段字下げして置く */
+.st-sub { display: flex; flex-direction: column; gap: 8px; margin-top: 2px; padding: 10px 0 0 12px; border-top: 1px solid var(--panel-line); }
+.st-sub .st-k { font-size: 12px; }

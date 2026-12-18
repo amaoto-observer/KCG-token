@@ -1,6 +1,6 @@
 {
   "name": "神椿TCG非公式トークン管理アプリ",
-  "short_name": "トークン管理",
+  "short_name": "KCG",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

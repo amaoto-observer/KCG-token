@@ -7,7 +7,7 @@
   入手元: Fontsource (@fontsource/orbitron 5.3.0、ラテン文字サブセットの Bold) の配布ファイルを、
   加工せずそのまま同梱しています(Fontsource 配布物と同一であることをハッシュ値で確認済み)。
 
-- M PLUS 1p (fonts/mplus1p-700-subset.woff2)
+- M PLUS 1p (fonts/mplus1p-700-subset-all.woff2)
   Copyright 2016 The M+ Project Authors
   ライセンス: OFL-MPLUS1p.txt
   入手元: Google Fonts リポジトリ (https://github.com/google/fonts/tree/main/ofl/mplus1p) の

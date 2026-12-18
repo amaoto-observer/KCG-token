@@ -2,20 +2,30 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#0b0c11">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="トークン管理">
+<meta name="apple-mobile-web-app-title" content="KCG">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="timer.css">
 <script>
-// 初回描画前に配色を適用(ちらつき防止)。保存が無ければダーク
-try { document.documentElement.dataset.theme = localStorage.getItem("tcg-token-theme") === "bright" ? "bright" : "dark"; }
-catch (e) { document.documentElement.dataset.theme = "dark"; }
+// 初回描画前に設定を適用(ちらつき防止)。
+// 配色(data-theme): 保存が無ければダーク / トークンボタン挙動(data-tap): 保存が無ければシンプル(classic)
+// タイマー機能(data-timer): 保存が無ければオフ / ラップ機能(data-lap): 保存が無ければオン / メモ機能(data-memo): 保存が無ければオフ
+(function () {
+  var r = document.documentElement, s = {};
+  try { r.dataset.theme = localStorage.getItem("tcg-token-theme") === "bright" ? "bright" : "dark"; } catch (e) { r.dataset.theme = "dark"; }
+  try { s = JSON.parse(localStorage.getItem("tcg-token-settings-v1")) || {}; } catch (e) { s = {}; }
+  r.dataset.tap = s.tap === "toggle" ? "toggle" : "classic";
+  r.dataset.timer = s.timer === true ? "on" : "off";
+  r.dataset.lap = s.lap === false ? "off" : "on";
+  r.dataset.memo = s.memo === true ? "on" : "off";
+})();
 </script>
 <title>神椿TCG非公式トークン管理</title>
 </head>
@@ -48,10 +58,17 @@ catch (e) { document.documentElement.dataset.theme = "dark"; }
 
 <main id="app">
   <header class="head">
-    <h1 class="title">神椿TCG非公式トークン管理アプリ</h1>
-    <div class="theme-switch" role="group" aria-label="配色">
-      <button type="button" data-theme="dark" aria-pressed="true">ダーク</button>
-      <button type="button" data-theme="bright" aria-pressed="false">ブライト</button>
+    <h1 class="title"><span class="l1">KAMITSUBAKI TCG</span><span class="l2">非公式トークン管理アプリ</span></h1>
+    <div class="head-right">
+      <button id="openDetail" class="detail-btn rec-only" type="button" aria-label="記録を開く">
+        <!-- 記録: 罫線の入ったクリップボード -->
+        <svg class="tm-ico" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M9 4.5H7a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6.5a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="3" rx="1"/><path d="M9 11h6M9 14.5h6M9 18h3.5"/></svg>
+        <span class="t">記録</span>
+      </button>
+      <button id="openSettings" class="set-btn" type="button" aria-label="設定を開く">
+        <svg class="set-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="8.4" stroke-width="3" pathLength="80" stroke-dasharray="5 5"/><circle cx="12" cy="12" r="6.2" stroke-width="2.4"/><circle cx="12" cy="12" r="2.3" stroke-width="2"/></svg>
+        <span>設定</span>
+      </button>
     </div>
   </header>
 
@@ -78,6 +95,19 @@ catch (e) { document.documentElement.dataset.theme = "dark"; }
     </button>
   </div>
 
+  <!-- 標準タイマー(タイマーありのときだけ表示): 左=一時停止/再開、右=試合時間(タップで開始・ターン交代) -->
+  <section class="panel tbar d4 tm-only" id="timerBar">
+    <button id="tmPause" class="tm-pause" type="button" aria-label="一時停止">
+      <svg class="tm-ico ic-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+      <svg class="tm-ico ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>
+      <small id="tmPauseLabel">一時停止</small>
+    </button>
+    <button id="tmMain" class="main" type="button">
+      <span class="l"><span class="tm-cap">試合時間</span><span class="tm-numrow"><span class="tm-mark" aria-hidden="true"></span><span class="tm-time big" id="tmMatch"></span></span></span>
+      <span class="r"><span class="now-s lap-only"><span id="tmWho"></span><span class="tm-time" id="tmCur"></span></span><span class="hint" id="tmHint"></span></span>
+    </button>
+  </section>
+
   <section class="panel dice" id="dice">
     <div class="dice-top">
       <div class="dice-result" id="diceResult" aria-live="polite"></div>
@@ -87,6 +117,97 @@ catch (e) { document.documentElement.dataset.theme = "dark"; }
   </section>
 </main>
 
+<!-- 記録(全画面。タイマー機能かメモ機能がオンのときだけ)
+     タイマーの部分(.tm-only)はタイマー機能オンのときだけ、メモ(.memo-only)はメモ機能オンのときだけ表示する。
+     タイマー・ラップ・メモがすべてオンのときは、右上のタブでターンごとの記録とメモを切り替える(data-tab) -->
+<div class="full dd rec-only" id="detail" data-tab="time" hidden><div class="full-in">
+  <div class="full-head">
+    <button id="closeDetail" class="close-btn" type="button"><svg class="tm-ico" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round"><path d="M15 5l-7 7 7 7"/></svg>戻る</button>
+    <span class="tm-sub">記録</span>
+    <div class="dd-right">
+      <div class="dd-tabs tm-only lap-only memo-only" role="group" aria-label="表示の切り替え">
+        <button type="button" data-tab="time" aria-pressed="true">タイマー詳細</button><button type="button" data-tab="memo" aria-pressed="false">メモ</button>
+      </div>
+    </div>
+  </div>
+  <div class="match tm-only">
+    <div class="dd-cap"><span class="tm-cap">試合時間</span><span class="dd-start"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg><span id="ddStart">開始 —</span></span></div>
+    <span class="tm-time" id="ddMatch"></span>
+    <div class="nowline lap-only"><span id="ddWho"></span><span>今のターン <span class="tm-time" id="ddCur"></span></span></div>
+  </div>
+  <div class="dd-seat"><span class="dd-k">先後</span>
+    <div class="dd-seg" role="group" aria-label="あなたの先攻後攻">
+      <button type="button" data-seat="1" aria-pressed="false">先攻</button><button type="button" data-seat="2" aria-pressed="false">後攻</button>
+    </div>
+  </div>
+  <div class="dd-notice" id="ddNotice"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="5.5" r="3"/><path d="M2.5 14.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/></svg>あなたの先攻後攻を選択してください</div>
+  <div class="tots">
+    <div class="tot-card dd-card p1" id="ddCard1"></div>
+    <div class="tot-card dd-card p2" id="ddCard2"></div>
+  </div>
+  <div class="tl tm-only lap-only" id="ddTurns"></div>
+  <div class="memo memo-only" id="ddMemoBox">
+    <span class="tm-cap">メモ</span>
+    <textarea class="memo-input" id="ddMemo" maxlength="2000" placeholder="自由にメモを入力できます" autocomplete="off" aria-label="メモ"></textarea>
+  </div>
+</div></div>
+
+<!-- 設定(全画面)。変更はその場で反映・保存する -->
+<div class="full st" id="settings" hidden><div class="full-in">
+  <div class="full-head">
+    <button id="closeSettings" class="close-btn" type="button"><svg class="tm-ico" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round"><path d="M15 5l-7 7 7 7"/></svg>戻る</button>
+    <span class="tm-sub">設定</span><span style="width:60px"></span>
+  </div>
+  <section class="st-item">
+    <div class="st-k">デザイン</div>
+    <div class="st-seg" role="group" aria-label="デザイン">
+      <button type="button" data-set="theme" data-v="dark" aria-pressed="false">ダーク</button><button type="button" data-set="theme" data-v="bright" aria-pressed="false">ブライト</button>
+    </div>
+  </section>
+  <section class="st-item">
+    <div class="st-h"><span class="st-k">トークンボタン挙動</span><button type="button" class="st-q" data-tip="tipTap" aria-label="トークンボタン挙動の説明(押している間表示)" aria-describedby="tipTap"><span aria-hidden="true">?</span></button></div>
+    <div class="st-seg" role="group" aria-label="トークンボタン挙動">
+      <button type="button" data-set="tap" data-v="classic" aria-pressed="false">シンプル</button><button type="button" data-set="tap" data-v="toggle" aria-pressed="false">トグル式</button>
+    </div>
+  </section>
+  <section class="st-item">
+    <div class="st-h"><span class="st-k">メモ機能</span><button type="button" class="st-q" data-tip="tipMemo" aria-label="メモ機能の説明(押している間表示)" aria-describedby="tipMemo"><span aria-hidden="true">?</span></button></div>
+    <div class="st-seg" role="group" aria-label="メモ機能">
+      <button type="button" data-set="memo" data-v="on" aria-pressed="false">オン</button><button type="button" data-set="memo" data-v="off" aria-pressed="false">オフ</button>
+    </div>
+  </section>
+  <section class="st-item">
+    <div class="st-h"><span class="st-k">タイマー機能</span><button type="button" class="st-q" data-tip="tipTimer" aria-label="タイマー機能の説明(押している間表示)" aria-describedby="tipTimer"><span aria-hidden="true">?</span></button></div>
+    <div class="st-seg" role="group" aria-label="タイマー機能">
+      <button type="button" data-set="timer" data-v="on" aria-pressed="false">オン</button><button type="button" data-set="timer" data-v="off" aria-pressed="false">オフ</button>
+    </div>
+    <!-- タイマー機能オンのときだけの詳細設定 -->
+    <div class="st-sub tm-only">
+      <div class="st-h"><span class="st-k">ラップ機能</span><button type="button" class="st-q" data-tip="tipLap" aria-label="ラップ機能の説明(押している間表示)" aria-describedby="tipLap"><span aria-hidden="true">?</span></button></div>
+      <div class="st-seg" role="group" aria-label="ラップ機能">
+        <button type="button" data-set="lap" data-v="on" aria-pressed="false">オン</button><button type="button" data-set="lap" data-v="off" aria-pressed="false">オフ</button>
+      </div>
+    </div>
+  </section>
+</div></div>
+
+<!-- 設定の説明(「?」を押している間だけ表示。位置は app.js が指に隠れない場所に決める) -->
+<div class="st-tip" id="tipTap" role="tooltip" hidden>
+  <p><b>シンプル</b>トークン番号をタップするとその番号までのトークンが全て点灯します。リセットボタンをタップすると全て消灯します。</p>
+  <p><b>トグル式</b>消灯中のトークン番号をタップするとその番号までのトークンが全て点灯します。点灯中のトークン番号をタップするとその番号以上のトークンが全て消灯します。</p>
+</div>
+<div class="st-tip" id="tipMemo" role="tooltip" hidden>
+  <p>画面上部の「記録」からメモを入力できる機能を追加します。スクリーンショットで記録が可能です。</p>
+</div>
+<div class="st-tip" id="tipTimer" role="tooltip" hidden>
+  <p>オンにすると手動で試合時間を記録する機能を追加します。画面上部の「記録」ボタンで対戦相手の情報と試合時間を一つの画面に表示できます。スクリーンショットで記録が可能です。</p>
+</div>
+<div class="st-tip" id="tipLap" role="tooltip" hidden>
+  <p>オンにすると手動で先攻後攻のそれぞれの時間を記録する機能を追加します。先攻後攻が入れ替わるタイミングでタイマー部分をタップしてください。画面上部の「記録」から時間記録の詳細を確認できます。スクリーンショットで記録が可能です。</p>
+</div>
+
+<script src="deco.js"></script>
 <script src="app.js"></script>
+<script src="timer.js"></script>
 </body>
 </html>
